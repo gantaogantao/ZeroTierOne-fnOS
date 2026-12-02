@@ -2,7 +2,7 @@
 
 [中文说明](README.md) | English
 
-![Version](https://img.shields.io/badge/version-1.3.7-blue)
+![Version](https://img.shields.io/badge/version-1.3.8-blue)
 ![License](https://img.shields.io/badge/license-MIT%20%2F%20BSL--1.1-green)
 ![Platform](https://img.shields.io/badge/platform-fnOS%20%2F%20x86__64-orange)
 ![BasedOn](https://img.shields.io/badge/based%20on-ZeroTier%20One-success)
