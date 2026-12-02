@@ -1,0 +1,26 @@
+name: Publish signed FPK
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout signed asset branch
+        uses: actions/checkout@v4
+        with:
+          ref: release-assets/${{ github.ref_name }}
+          path: asset
+
+      - name: Create release and upload signed fpk
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          files: asset/*.fpk
+          generate_release_notes: true
