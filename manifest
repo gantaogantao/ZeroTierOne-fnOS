@@ -1,7 +1,7 @@
 appname               = zerotierone
 version               = 2.0.4
 display_name          = ZeroTier One
-desc                  = ZeroTier One For fnOS - 基于 ZeroTier 二次开发，为飞牛注入"心跳"，让异地访问触手可及。<br>ZeroTier One 是一款跨平台虚拟局域网工具，本应用专为飞牛 fnOS 深度定制，将复杂的内网穿透逻辑封装进直观灵动的可视化界面中。<br><b>应用亮点</b>：原生级适配、可视化管理、灵动 UI 交互、地址双栈显示。<br>通过飞牛统一网关访问，无需开放独立端口。<br>温馨提醒：连接后请前往 ZeroTier 控制中心进行节点授权，开启全球互联。
+desc                  = ZeroTier One For fnOS — 基于 ZeroTier 深度开发，为飞牛注入「心跳」，让异地访问触手可及。<br><br><b>【核心定位】</b><br>一款跨平台虚拟局域网工具，专为 fnOS 原生适配，将复杂的内网穿透封装为直观的可视化界面。<br><br><b>【应用亮点】</b><br>• 原生适配　• 可视化管理　• 灵动 UI　• 地址双栈显示<br><br><b>【访问方式】</b><br>通过飞牛统一网关访问，无需开放独立端口。<br><br><b>【温馨提示】</b><br>连接后请前往 ZeroTier Central 为节点授权，开启全球互联。
 source                = thirdparty
 source_url            = https://github.com/zerotier/ZeroTierOne
 maintainer            = ZeroTier

@@ -48,7 +48,7 @@
 
 - `manifest.version = 2.0.4`：以 2.0.2 已验证代码为基线，剔除 2.0.3 package 试验；`config/privilege` 恢复 `root`。**向前出版本，不回退 git 历史。**
 - 2.0.4 代码等同 2.0.2：`manifest`/`config/privilege`/`cmd/main` 从 2.0.2 FPK 精确恢复，仅版本号与 changelog 不同；`server.py`、`ui`、回调脚本逐文件对比完全一致。真机功能基线已验证。
-- 2.0.4 签名包：`构建产物/zerotierone-2.0.4-signed.fpk`，SHA256 `bd3ea372fa8f73eb3e03ed1299e7b419cd73a1896c087b6ef83365ac2683a5b6`；解包核验版本 2.0.4、privilege=root、`cmd/main` 与 app 内容均与 2.0.2 一致，META-INF 签名三件套齐全。已 push `main`（commit `f29df6c`）；未打 tag、未发 Release。
+- 2.0.4 签名包：`构建产物/zerotierone-2.0.4-signed.fpk`，SHA256 `7956de291a564ea610382a8097282adb88bf3894643daf281ab3082de6659f3b`；解包核验版本 2.0.4、privilege=root、`cmd/main` 与 app 内容均与 2.0.2 一致，META-INF 签名三件套齐全。已 push `main`（commit `f29df6c`）；未打 tag、未发 Release。
 - 历史可用包：`构建产物/zerotierone-2.0.2-cli-token-signed.fpk`（SHA256 `ec4222952521df3f106f4243424e8afec6b58a75c555139f2fb148d221159615`）；更早包 `1.3.8`/`1.3.9`/`2.0.0`/`2.0.1` 仍在 `构建产物/`。
 - 2.0.3 结论保留作约束：`run-as=package` 真机验证失败（无 `CAP_NET_ADMIN`，TUN 创建失败）；其 FPK 与诊断源码已移入废纸篓，不再作为可用版本维护。
 - **2.0.2 真机验证通过（2026-12-03）**：SSH 目标由用户指定（当日 `fnos2`），CLI ONLINE、网络 OK、鉴权 401/403 正确、图标 200；守护进程用户 `zerotier-one`，Web 用户 `zerotierone`，均非 root。
