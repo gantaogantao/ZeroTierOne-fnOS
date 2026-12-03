@@ -39,24 +39,23 @@ View joined networks, authorization status, and virtual IP addresses.
 
 ## 📦 Installation
 
-1. Download the latest `zerotierone-*.fpk` package from [Releases](../../releases).
+1. Download the latest `zerotierone-*.fpk` package from [Releases](https://github.com/gantaogantao/ZeroTierOne-fnOS/releases).
 2. In fnOS, open **App Management → Manual Install** and select the FPK file.
 3. Once installed, find **ZeroTier One** in your app list and open it.
 
 ## 🚀 Getting Started
 
 1. Visit [ZeroTier Central](https://my.zerotier.com/) and create a network.
-2. Install and open this app, then authorize the new node in ZeroTier Central.
-3. Enter the 16-digit Network ID in the management UI and click Connect.
+2. Install and open this app, enter the 16-digit Network ID in the management UI, and click Connect.
+3. Authorize the new node in ZeroTier Central.
 4. Wait for the node to come online, then view its virtual IP and communicate with other nodes.
 
-> New nodes must be authorized in ZeroTier Central before joining a network.
+> New nodes appear in ZeroTier Central's pending authorization list after connecting. Authorize them to enable communication.
 
 ## 🔒 Security & Permissions
 
-- The Web service runs as a non-root application user.
-- It listens only on a local Unix Socket and exposes no public TCP port.
-- The unified gateway handles login checks, while the app enforces administrator permissions for management actions.
+- No public Web port is exposed; access is available only through the fnOS unified gateway.
+- Status viewing requires login; joining or leaving networks is restricted to administrators.
 
 ## 💻 Compatibility
 

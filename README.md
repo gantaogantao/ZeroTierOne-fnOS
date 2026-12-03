@@ -39,24 +39,23 @@ ZeroTier One 的飞牛 fnOS 原生客户端，集成可视化 Web 管理界面�
 
 ## 📦 安装
 
-1. 前往 [Releases](../../releases) 下载最新的 `zerotierone-*.fpk` 安装包。
+1. 前往 [Releases](https://github.com/gantaogantao/ZeroTierOne-fnOS/releases) 下载最新的 `zerotierone-*.fpk` 安装包。
 2. 在 fnOS 中打开 **应用管理 → 手动安装**，选择下载的 FPK 文件。
 3. 安装完成后，在应用列表中找到 **ZeroTier One** 并打开。
 
 ## 🚀 使用
 
 1. 前往 [ZeroTier Central](https://my.zerotier.com/) 注册并创建一个网络。
-2. 安装并打开本应用，在 ZeroTier Central 中授权新节点。
-3. 将 16 位 Network ID 输入管理界面并点击连接。
+2. 安装并打开本应用，将 16 位 Network ID 输入管理界面并点击连接。
+3. 在 ZeroTier Central 中授权新节点。
 4. 等待节点上线，即可查看虚拟 IP 并与其他节点通信。
 
-> 新节点需要在 ZeroTier Central 中授权后才会加入网络。
+> 新节点连接后会出现在 ZeroTier Central 的待授权列表中，授权后即可通信。
 
 ## 🔒 安全与权限
 
-- Web 服务以非 root 应用用户运行。
-- 仅监听本地 Unix Socket，不暴露公网 TCP 端口。
-- 统一网关负责登录校验，应用对管理操作执行管理员权限检查。
+- 不暴露公网 Web 端口，仅通过 fnOS 统一网关访问。
+- 状态查看需登录，加入 / 退出网络限管理员操作。
 
 ## 💻 兼容性
 
