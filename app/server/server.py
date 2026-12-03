@@ -1,218 +1,232 @@
 #!/usr/bin/env python3
-import os
-import json
-import subprocess
-import time
-from http.server import HTTPServer, SimpleHTTPRequestHandler
-from urllib.parse import urlparse, parse_qs
+"""ZeroTier One Web UI - served through fnOS unified gateway (Unix socket)."""
 
-# 配置
-PORT = 9994
-UI_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'ui')
+import json
+import os
+import subprocess
+from http.server import SimpleHTTPRequestHandler
+from socketserver import ThreadingMixIn, UnixStreamServer
+from urllib.parse import urlparse
+
+# 网关公开路径，须与 app/ui/config 的 gatewayPrefix 和 manifest.appname 一致
+PREFIX = "/app/zerotierone"
+
+UI_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "ui")
+SOCKET_PATH = os.path.join(os.environ.get("TRIM_APPDEST", "/var/apps/zerotierone/target"), "app.sock")
+
 ZT_CLI = None
 ZT_HOME = None
+ZT_CTL_DIR = None
+
 
 def init_paths():
-    global ZT_CLI, ZT_HOME
-    # 从环境变量获取路径
-    trim_appdest = os.environ.get('TRIM_APPDEST', '')
-    trim_pkgvar = os.environ.get('TRIM_PKGVAR', '')
-    
-    print(f"DEBUG: TRIM_APPDEST={trim_appdest}")
-    print(f"DEBUG: TRIM_PKGVAR={trim_pkgvar}")
-    
-    if trim_appdest:
-        ZT_CLI = os.path.join(trim_appdest, 'zerotier', 'zerotier-cli')
-    if trim_pkgvar:
-        ZT_HOME = os.path.join(trim_pkgvar, 'zerotier-one')
-    
-    # 备用路径
+    global ZT_CLI, ZT_HOME, ZT_CTL_DIR
+    appdest = os.environ.get("TRIM_APPDEST", "")
+    pkgvar = os.environ.get("TRIM_PKGVAR", "")
+    ZT_CTL_DIR = os.environ.get("ZEROTIER_CTL_DIR", "")
+
+    if appdest:
+        ZT_CLI = os.path.join(appdest, "zerotier", "zerotier-cli")
+    if pkgvar:
+        ZT_HOME = os.path.join(pkgvar, "zerotier-one")
+
     if not ZT_CLI or not os.path.exists(ZT_CLI):
-        ZT_CLI = '/usr/bin/zerotier-cli'
+        ZT_CLI = "/usr/bin/zerotier-cli"
     if not ZT_HOME:
-        ZT_HOME = '/var/lib/zerotier-one'
-    
-    print(f"DEBUG: ZT_CLI={ZT_CLI}")
-    print(f"DEBUG: ZT_HOME={ZT_HOME}")
-    print(f"DEBUG: ZT_CLI exists={os.path.exists(ZT_CLI)}")
-    if ZT_HOME:
-        print(f"DEBUG: ZT_HOME exists={os.path.exists(ZT_HOME)}")
+        ZT_HOME = "/var/lib/zerotier-one"
 
-def is_zt_running_by_check():
-    """通过检查进程或端口来判断 ZeroTier 是否在运行"""
-    # 方法1: 检查 9993 端口
-    try:
-        import socket
-        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        sock.settimeout(1)
-        result = sock.connect_ex(('127.0.0.1', 9993))
-        sock.close()
-        if result == 0:
-            return True
-    except:
-        pass
-    
-    # 方法2: 检查进程
-    try:
-        result = subprocess.run(['pgrep', '-f', 'zerotier-one'], capture_output=True, text=True, timeout=2)
-        if result.returncode == 0 and result.stdout.strip():
-            return True
-    except:
-        pass
-    
-    return False
 
-def run_zt_cmd(args):
-    """运行 ZeroTier 命令"""
+def zt_base_args():
+    """降权后不能直接读 /var/lib/zerotier-one 的 authtoken.secret。
+
+    root 生命周期脚本已把令牌复制到应用用户可读目录，用 -D 指过去。
+    """
+    return ["-D" + ZT_CTL_DIR] if ZT_CTL_DIR else []
+
+
+def zt_status():
+    """返回 (running, detail)。
+
+    exit code 0 表示 CLI 已连上本地守护进程；输出里的 ONLINE/OFFLINE 只代表
+    ZeroTier 根服务器连通性，不能当作守护进程是否启动。
+    """
     try:
         env = os.environ.copy()
         if ZT_HOME:
-            env['ZT_HOME'] = ZT_HOME
-            print(f"DEBUG: Running with ZT_HOME={ZT_HOME}")
-        
-        print(f"DEBUG: Running command: {ZT_CLI} {' '.join(args)}")
-        
+            env["ZT_HOME"] = ZT_HOME
         result = subprocess.run(
-            [ZT_CLI] + args,
+            [ZT_CLI] + zt_base_args() + ["status"],
             capture_output=True,
             text=True,
             env=env,
-            timeout=10
+            timeout=5,
         )
-        
-        print(f"DEBUG: Return code: {result.returncode}")
-        print(f"DEBUG: stdout: {result.stdout[:100]}")
-        print(f"DEBUG: stderr: {result.stderr[:100]}")
-        
-        return result.returncode == 0, result.stdout, result.stderr
-    except Exception as e:
-        print(f"DEBUG: Exception: {e}")
-        return False, '', str(e)
+        detail = (result.stdout or result.stderr or "").strip()
+        if result.returncode == 0:
+            return True, detail
+        return False, detail or "zerotier-cli status failed"
+    except Exception as exc:
+        return False, str(exc)
 
-def get_networks():
-    """获取已加入的网络列表"""
-    networks = []
-    try:
-        success, stdout, stderr = run_zt_cmd(['-j', 'listnetworks'])
-        if success:
-            nets = json.loads(stdout)
-            for net in nets:
-                networks.append({
-                    'nwid': net.get('nwid', ''),
-                    'name': net.get('name', ''),
-                    'status': net.get('status', 'UNKNOWN'),
-                    'type': net.get('type', ''),
-                    'mac': net.get('mac', ''),
-                    'mtu': net.get('mtu', 0),
-                    'dhcp': net.get('dhcp', False),
-                    'assignedAddresses': net.get('assignedAddresses', [])
-                })
-            print(f"DEBUG: Got {len(networks)} networks from CLI")
-    except Exception as e:
-        print(f"DEBUG: get_networks exception: {e}")
-    
-    return networks
 
 def is_zt_running():
-    """检查 ZeroTier 是否在运行"""
-    # 先用快速方法检查
-    if is_zt_running_by_check():
-        return True
-    
-    # 再用 zerotier-cli 检查
+    return zt_status()[0]
+
+
+def get_networks():
     try:
-        success, stdout, stderr = run_zt_cmd(['status'])
-        running = success and ("ONLINE" in stdout or "OK" in stdout)
-        print(f"DEBUG: is_zt_running (CLI)={running}")
-        return running
-    except Exception as e:
-        print(f"DEBUG: is_zt_running exception: {e}")
-        return False
+        env = os.environ.copy()
+        if ZT_HOME:
+            env["ZT_HOME"] = ZT_HOME
+        result = subprocess.run(
+            [ZT_CLI] + zt_base_args() + ["-j", "listnetworks"],
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=5,
+        )
+        if result.returncode != 0:
+            return []
+        return [
+            {
+                "nwid": net.get("nwid", ""),
+                "name": net.get("name", ""),
+                "status": net.get("status", "UNKNOWN"),
+                "type": net.get("type", ""),
+                "mac": net.get("mac", ""),
+                "mtu": net.get("mtu", 0),
+                "dhcp": net.get("dhcp", False),
+                "assignedAddresses": net.get("assignedAddresses", []),
+            }
+            for net in json.loads(result.stdout)
+        ]
+    except Exception:
+        return []
+
+
+def run_zt_cmd(args):
+    try:
+        env = os.environ.copy()
+        if ZT_HOME:
+            env["ZT_HOME"] = ZT_HOME
+        result = subprocess.run(
+            [ZT_CLI] + zt_base_args() + args,
+            capture_output=True,
+            text=True,
+            env=env,
+            timeout=10,
+        )
+        return result.returncode == 0, result.stdout, result.stderr
+    except Exception as exc:
+        return False, "", str(exc)
+
 
 class ZeroTierHandler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=UI_DIR, **kwargs)
-    
+
+    def translate_path(self, path):
+        # 网关转发时请求路径带 PREFIX，静态文件需去掉前缀后再映射到 UI 目录
+        path = urlparse(path).path
+        if path.startswith(PREFIX):
+            path = path[len(PREFIX):] or "/"
+        if path.endswith("/"):
+            path += "index.html"
+        rel = os.path.normpath(path.lstrip("/"))
+        if rel.startswith(".."):
+            rel = "index.html"
+        return os.path.join(UI_DIR, rel)
+
+    def _gateway_user(self):
+        # 网关前置校验 NAS 登录态后透传用户上下文
+        uid = self.headers.get("X-Trim-Userid", "")
+        is_admin = self.headers.get("X-Trim-Isadmin", "").lower() == "true"
+        return uid, is_admin
+
+    def _require_user(self):
+        uid, _ = self._gateway_user()
+        if not uid:
+            self.send_json({"error": "Unauthorized"}, 401)
+            return False
+        return True
+
+    def _require_admin(self):
+        uid, is_admin = self._gateway_user()
+        if not uid:
+            self.send_json({"error": "Unauthorized"}, 401)
+            return False
+        if not is_admin:
+            self.send_json({"error": "Administrator required"}, 403)
+            return False
+        return True
+
     def do_GET(self):
-        print(f"DEBUG: GET {self.path}")
-        if self.path == '/api/status':
-            self.send_api_status()
-        elif self.path == '/' or self.path == '/index.html':
-            super().do_GET()
-        elif self.path.startswith('/images/'):
-            super().do_GET()
-        else:
-            # 其他路径也尝试提供静态文件
-            super().do_GET()
-    
+        path = urlparse(self.path).path
+        if path == PREFIX + "/api/status":
+            if self._require_user():
+                running, detail = zt_status()
+                payload = {"running": running, "networks": get_networks(), "status": detail}
+                if not running:
+                    # 让前端能显示具体失败原因，而不是笼统的 OFFLINE
+                    payload["error"] = detail
+                self.send_json(payload)
+            return
+        super().do_GET()
+
     def do_POST(self):
-        print(f"DEBUG::POST: {self.path}")
-        content_length = int(self.headers.get('Content-Length', 0))
-        post_data = self.rfile.read(content_length)
-        data = json.loads(post_data.decode('utf-8'))
-        if self.path == '/api/join':
-            self.send_api_join(data)
-        elif self.path == '/api/leave':
-            self.send_api_leave(data)
-    
-    def send_api_status(self):
-        status = {
-            'running': is_zt_running(),
-            'networks': get_networks()
-        }
-        print(f"DEBUG: Sending status: {status}")
-        self.send_json(status)
-    
-    def send_api_join(self, data):
-        network_id = data.get('networkId', '')
-        print(f"DEBUG: Joining network: {network_id}")
-        if not network_id or len(network_id) != 16:
-            self.send_json({'success': False, 'error': 'Invalid Network ID'})
+        path = urlparse(self.path).path
+        if path not in (PREFIX + "/api/join", PREFIX + "/api/leave"):
+            self.send_json({"error": "Not found"}, 404)
             return
-        
-        success, stdout, stderr = run_zt_cmd(['join', network_id])
-        if success:
-            self.send_json({'success': True})
-        else:
-            self.send_json({'success': False, 'error': stderr or 'Failed to join network'})
-    
-    def send_api_leave(self, data):
-        network_id = data.get('networkId', '')
-        print(f"DEBUG: Leaving network: {network_id}")
-        if not network_id or len(network_id) != 16:
-            self.send_json({'success': False, 'error': 'Invalid Network ID'})
+        # 加入/退出网络会改变 NAS 网络拓扑，仅管理员可操作
+        if not self._require_admin():
             return
-        
-        success, stdout, stderr = run_zt_cmd(['leave', network_id])
+
+        try:
+            length = int(self.headers.get("Content-Length", 0))
+            data = json.loads(self.rfile.read(length).decode("utf-8"))
+        except (ValueError, UnicodeDecodeError):
+            self.send_json({"success": False, "error": "Invalid request"}, 400)
+            return
+
+        network_id = data.get("networkId", "")
+        # ZeroTier Network ID 为 16 位十六进制
+        if len(network_id) != 16 or any(c not in "0123456789abcdefABCDEF" for c in network_id):
+            self.send_json({"success": False, "error": "Invalid Network ID"}, 400)
+            return
+
+        action = "join" if path.endswith("/join") else "leave"
+        success, _, stderr = run_zt_cmd([action, network_id.lower()])
         if success:
-            self.send_json({'success': True})
+            self.send_json({"success": True})
         else:
-            self.send_json({'success': False, 'error': stderr or 'Failed to leave network'})
-    
-    def send_json(self, data):
-        self.send_response(200)
-        self.send_header('Content-Type', 'application/json')
-        self.send_header('Access-Control-Allow-Origin', '*')
+            self.send_json({"success": False, "error": stderr or "Operation failed"})
+
+    def send_json(self, data, code=200):
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
         self.end_headers()
-        self.wfile.write(json.dumps(data).encode('utf-8'))
-    
-    def log_message(self, format, *args):
-        # 禁用默认日志，用我们自己的
+        self.wfile.write(json.dumps(data, ensure_ascii=False).encode("utf-8"))
+
+    def log_message(self, fmt, *args):
         pass
+
+
+class GatewayServer(ThreadingMixIn, UnixStreamServer):
+    daemon_threads = True
+    # 默认 backlog 仅 5，桌面端轮询 + 突发请求会直接被内核拒绝
+    request_queue_size = 128
+
 
 def main():
     init_paths()
-    print(f"Starting ZeroTier Web UI on port {PORT}")
-    print(f"UI_DIR: {UI_DIR}")
-    
-    server_address = ('', PORT)
-    httpd = HTTPServer(server_address, ZeroTierHandler)
-    
-    try:
+    if os.path.exists(SOCKET_PATH):
+        os.unlink(SOCKET_PATH)
+    with GatewayServer(SOCKET_PATH, ZeroTierHandler) as httpd:
+        os.chmod(SOCKET_PATH, 0o666)
         httpd.serve_forever()
-    except KeyboardInterrupt:
-        print("\nShutting down...")
-        httpd.shutdown()
 
-if __name__ == '__main__':
+
+if __name__ == "__main__":
     main()

@@ -1,134 +1,96 @@
-# AGENTS.md — ZeroTierOne-fnOS 项目
+# AGENTS.md — ZeroTierOne-fnOS 正式项目
 
-> **创建时间**: 2026-08-19 00:00 CST
-> **最后修改**: 2026-08-19 00:00 CST
-> **版本**: v1.0.0
-
----
-
-## 项目目标
-将 ZeroTier One（开源虚拟组网工具）打包为飞牛 fnOS 原生应用（fpk），供所有 fnOS 用户在应用中心一键安装使用。
-
-**核心定位**：让用户无需 root 权限、无需手动配置，就能在 fnOS 上享受 ZeroTier 的虚拟组网能力。
+> 立项：2026-12-03
+> 最后核对：2026-12-03（依据飞牛开发者文档 FAQ / Manifest / 权限 / 依赖 / 统一网关原文）
+> 详细经过见 `开发纪要/立项与决策纪要.md`，原始对话见 `开发纪要/会话原始记录-2026-12-02~03.jsonl`
 
 ---
 
-## 关键边界（最重要，别踩）
+## 项目定位
 
-### 角色定位
-- **你是开发者 gantao（GitHub 用户名：梳油头的小男孩）**，不是通用助手
-- 回复用户时必须站在开发者视角，用小白能懂的大白话解释技术概念
-- 不要投射内部诊断过程（如"外部访问地址/host不可达"），只给可操作结论
+把 ZeroTier One（上游核心作者 ZeroTier）适配为飞牛 fnOS 原生应用，在应用中心一键安装，通过统一网关提供 Web 管理台。
 
-### 包与源码的分离
-- **fpk = 启动器 + 配置**，不含 ZeroTier 核心二进制
-- ZeroTier 核心二进制通过 `install_dep_apps` 依赖声明由 fnOS 包管理器提供
-- fpk 只做一件事：注册 systemd 服务 + 配置端口映射 + 提供 WebUI 入口
-
-### 权限约束（铁律）
-- **分发包必须用 `run-as=package`，绝不可取 `root`**
-- 用户原话："有些人不会用 root"——必须假设用户是普通用户
-- 应用安装后以 package 用户运行，WebUI 端口通过 fnOS 网关代理访问
-
-### 路径约定
-- 本地开发路径：`/vol2/1000/Hermes WorkSpace/ZeroTierOne-fnOS/`
-- **fpk 产物直接放在项目目录下**（不再放 `/vol3/1000/Downloads/`）
-- 远程 GitHub：`gantaogantao/ZeroTierOne-fnOS`
+- 应用包名：`zerotierone`（后台“包名”、manifest.appname、安装目录 `/var/apps/zerotierone`、入口 ID `zerotierone.Application` 必须一致）
+- `maintainer = ZeroTier`（上游核心开发者）；`distributor = 梳油头的小男孩`（fnOS 适配与发布者）——这是正确分工，不要改
+- 正式根目录：`/Users/zeng/Desktop/00.App开发/ZeroTierOne-fnOS`
+- 远程：`git@github.com:gantaogantao/ZeroTierOne-fnOS.git`（HTTPS 无凭据，必须用 SSH）
 
 ---
 
-## 技术决策记录
+## 铁律
 
-### 决策 1：manifest 字段规范（2026-08-17 实测验证）
-```ini
-appname = ZeroTierOne
-version = 1.0.0
-display_name = ZeroTier One
-desc = 虚拟组网工具。一键加入好友的网络，安全访问内网资源。<br/>无需 root 权限。<br/>开发者：梳油头的小男孩
-maintainer = gantao
-distributor = 梳油头的小男孩
-platform = all
-source = internal
-desktop_uidir = ui
-install_dep_apps = zerotier-one
-os_min_version = 1.1.3100
-service_port = 9993
-checkport = 9993
-run-as = package
-micro_app = true
+1. **先查文档，再改代码。** 依据在 `开发纪要/` 的官方文档快照（`/llms-full.txt`）；查不到就写“待真机确认”，不假设接口或依赖存在。文档原话：“不要假设未公开的接口可用；缺少信息时请指出需要确认的内容。”
+2. **真机验证通过前不 push、不打 tag、不发 Release。**
+3. **私钥 `developer.key` 只在 `~/fnos-cert/`，权限 600，永不进项目、git、FPK。** 项目里只放 CSR 和已签发 CRT。
+4. **每次改 manifest 必须 bump version**，打包前清空旧 fpk，产物放 `构建产物/`，记录 SHA-256。
+5. **审核硬门槛**：FAQ 写明配置 `run-as=root`，或 Web 服务、后台监听进程长期以 root 运行的应用不能上架。当前 `config/privilege` 仍是 root，属于未关闭的审核风险，不得当作“已解决”。
+6. **统一网关是唯一入口**：`gatewayPrefix=/app/zerotierone`、`gatewaySocket=app.sock`、socket 在 `${TRIM_APPDEST}`。不再监听 `0.0.0.0`，不再用独立端口 9994。网关 Header：`X-Trim-Userid` / `X-Trim-Isadmin` / `X-Trim-Username`；网关只校验登录，业务权限（尤其 join/leave 管理员限制）由应用自己检查。
+7. **不要信任客户端传来的用户 ID**；高风险操作做管理员校验和输入校验（Network ID 16 位十六进制）。
+
+---
+
+## 已纠正的历史误判（不要再犯）
+
+| 旧判断 | 正确结论 |
+| --- | --- |
+| `platform` 空值是错误，必须写 `x86` | 官方 FAQ：不填时**默认就是 x86**，空值合规；`x86` 仅支持 x86_64 |
+| `arch = x86_64` 需要保留 | 2025-12-31 起 `arch` 已废弃，改用 `platform`；已从 manifest 移除 |
+| `maintainer=ZeroTier` 是风险，要改成发布者 | 错。上游核心作者与适配发布者分离是正确的 |
+| `install_dep_apps=zerotier-one` 已经可用 | 无文档依据。官方文档全文检索 `zerotier` 为 0 次；`AGENTS.md` 旧版这句话是未验证的假设 |
+| Web 用 port 模式（9994/9993）才能工作 | 官方统一网关就是 iframe + `gatewayPrefix` + `gatewaySocket` + Unix Socket，已改造完成 |
+| Unix Socket 默认 backlog 够用 | 默认 `request_queue_size=5`，并发下直接失败；现设 128 |
+| `ZT_HOME` 环境变量能控制 ZeroTier 数据目录 | 二进制字符串只认 `ZEROTIER_HOME`，`ZT_HOME` 被忽略。当前 daemon/CLI 都走默认 `/var/lib/zerotier-one`；贸然改环境变量会导致节点身份丢失 |
+| `zerotier-cli status` 输出 OFFLINE = 守护进程没启动 | exit code 0 才代表守护进程可达；ONLINE/OFFLINE 只是根服务器连通性。2.0.1 已修正 |
+
+---
+
+## 当前版本状态
+
+- `manifest.version = 2.0.3`（测试版 changelog；config/privilege = package）
+- 2.0.2 是最后一个真机验证通过版本（`构建产物/zerotierone-2.0.2-cli-token-signed.fpk`）
+- 历史包：`构建产物/zerotierone-1.3.8-signed.fpk`、`zerotierone-1.3.9-gateway-signed.fpk`、`zerotierone-2.0.0-gateway-signed.fpk`、`zerotierone-2.0.1-diagnostic-signed.fpk`
+- 当前测试包：`构建产物/zerotierone-2.0.3-package-test-signed.fpk`，SHA256 `2ff8cde48286dba4467347490d841c88393bf6dd00cd7a123af5e6a4ae0a45d2`（`run-as=package`，未真机验证）
+- **2.0.2 真机验证通过（2026-12-03）**：SSH 目标由用户指定（当日 `fnos2`），CLI ONLINE、网络 OK、鉴权 401/403 正确、图标 200；守护进程用户 `zerotier-one`，Web 用户 `zerotierone`，均非 root。
+- 尚未 push、未打 tag、未发 Release（用户要求验证后再定）
+- 关键约束：包用户 `zerotierone` 无 `CAP_NET_ADMIN`、不能 `sudo -n`；文档无 capabilities 声明字段。2.0.3 预期核心会失败（TUN 创建无能力），用于真机验证。
+
+## 真机验证环境
+
+- SSH 别名：`fnos2`（192.168.192.28），密钥 `~/.ssh/id_ed25519`；`fnos`（192.168.191.28）已超时不可用。
+- 真机路径：`target=/vol2/@appcenter/zerotierone`、`var=/vol2/@appdata/zerotierone`、`socket=/var/apps/zerotierone/target/app.sock`。
+- `appcenter-cli list` 需 root 上下文，gantao 身份会 panic，不要用。
+
+---
+
+## 待办（按优先级）
+
+1. 处理 `run-as=root` 审核硬伤：ZeroTier 守护进程需要 TUN/CAP_NET_ADMIN，不能直接改 package；先确认系统是否有 ZeroTier 服务可用，再决定降权路径。
+2. 真机确认 `install_dep_apps=zerotier-one` 是否存在、提供什么 CLI/服务接口、token 与 socket 路径。
+3. 移除全局 `pkill` / `killall` / `lsof :9993 | xargs kill -9`，避免误杀。
+4. 处理 `mknod /dev/net/tun` + `chmod 666`。
+5. 声明 Python 运行时（`install_dep_apps=python312` + PATH），或确认系统 python3 稳定可用。
+6. ARM 架构产物、0 字节 `zerotierone.tar.gz`、遗留 `app/config/`、`LICENSE-ZeroTier` 未进包。
+7. v2.0.0 真机验证：网关入口、登录态、非管理员不能 join/leave、ZeroTier 组网与 IP 显示。
+
+---
+
+## 打包与签名（已验证流程）
+
+```bash
+# 证书只在首次或续期时导入，私钥留在 ~/fnos-cert/
+/tmp/fnpack-1.3.3-darwin-amd64 cert import -key ~/fnos-cert/developer.key -crt ~/fnos-cert/developer.crt
+/tmp/fnpack-1.3.3-darwin-amd64 cert status
+/tmp/fnpack-1.3.3-darwin-amd64 build          # 自动生成 META-INF 签名文件
 ```
-**关键发现**：
-- `os_min_version` 必须设置（官方示例=1.2.0），空值会导致 manifest reject
-- `install_dep_apps` + `service_port` + `checkport` 对于 micro_app 是必需的
-- `source_url` 指向第三方仓库会导致 appcenter 覆盖 maintainer 显示名
-- 要让封装者正确显示为"梳油头的小男孩"，manifest 中不能写 source_url 指向 ZeroTier 官方
 
-### 决策 2：端口模式 vs gatewaySocket（2026-08-18 纠正）
-- ZeroTier One WebUI 是 **HTTP 服务**（监听 9993 端口）
-- `app/ui/config` 必须用 **port 模式**（type=iframe + port="9993"）
-- 绝不能用 gatewaySocket（那是 Node.js Unix socket 应用的写法）
-- 用错会导致"invalid token"或空白页
+签名包内应包含 `META-INF/signature.json`、`META-INF/checksums.json`、`META-INF/developer.crt`。
+独立 OpenSSL 验签 `checksums.json` 曾失败（签名原文不是简单文件字节），**以上传审核或真机安装为最终验证依据**，不要据此改包。
 
-### 决策 3：systemd 服务管理（2026-08-18 实践）
-- ZeroTier One 需要 systemd 服务管理其守护进程
-- 服务名：`zerotier-one.service`
-- 端口绑定：默认 9993（WebUI）+ 9993/udp（ZT 协议）
-- 注意：fnOS 系统层 systemctl 曾卡死（rc=124，/run/systemd/private 通道坏）
-- 此类问题需用户手动重启，agent 不可代执行 reboot
+## 发布（验证通过后才执行）
 
----
-
-## 已知问题与教训
-
-### 问题 1：旧 fpk 未覆盖导致装回错包
-- **现象**：应用中心显示 v1.0.2，但实际运行的是 v1.0.0
-- **根因**：旧 fpk 文件未被删除，构建时沿用旧包
-- **解法**：每次打包前先清空项目目录下的旧 fpk
-
-### 问题 2：GitHub Release 资产同步遗漏
-- **现象**：fpk 已更新，但 Release 页面仍显示旧版本
-- **根因**：只上传了 fpk 资产，未更新 Source code（zip/tar.gz）
-- **解法**：牵一发动全身——修改 fpk/manifest 后必须同步更新 Source code
-
-### 问题 3：fnOS 商店简介读取机制
-- **现象**：改 manifest 后商店简介未更新
-- **根因**：商店简介读已装 `/var/apps/{app}/manifest` 的 desc（实时）
-- **解法**：改 manifest 后必须重装应用才生效
-
-### 问题 4：解包抽包冒充验证（反模式）
-- **现象**：用 curl/socket 绕网关测试，看似成功实则假验证
-- **用户原话**："你不能先验证吗""得想办法给你自己配一个浏览器"
-- **解法**：必须用本机 puppeteer（chrome-headless-shell）带 fnos-token 真实跑通
-
----
-
-## 发布流程（铁律）
-
-1. **改 manifest** → bump version（如 1.0.0 → 1.0.1）
-2. **清空旧 fpk** → `rm -f *.fpk`
-3. **重新打包** → `fnpac build` 或 `hermes skills run fnos-native-app-dev`
-4. **推送 GitHub** → `git push origin main`
-5. **创建 Release** → tag + fpk 资产（带版本号）
-6. **同步 Source code** → GitHub 自动生成 zip/tar.gz（无需手动上传）
-7. **真机验证** → puppeteer + fnos-token 安装测试
-
----
-
-## 技能沉淀
-
-本项目的经验已沉淀至技能：
-- `~/.hermes/skills/fnos-native-app-dev/SKILL.md`
-- 内容：manifest 字段规范、cmd 生命周期脚本、端口 vs gatewaySocket 模式、fpk 构建流程、GitHub 发布、README 语言切换、Release body 写功能描述不写开发日志
-
----
-
-## 快速参考
-
-| 项目 | 值 |
-|------|-----|
-| 本地路径 | `/vol2/1000/Hermes WorkSpace/ZeroTierOne-fnOS/` |
-| 远程 GitHub | `gantaogantao/ZeroTierOne-fnOS` |
-| WebUI 端口 | 9993 |
-| 依赖应用 | zerotier-one |
-| 运行权限 | run-as=package |
-| 开发者展示名 | 梳油头的小男孩 |
+```bash
+git add -A && git commit -m "..."
+git push origin main
+git tag v<version> && git push origin v<version>
+# .github/workflows/release-asset.yml 由 Actions 上传 构建产物/*.fpk
+```

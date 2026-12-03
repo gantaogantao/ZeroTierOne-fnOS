@@ -8,6 +8,10 @@ ZT_LOG_FILE="${TRIM_PKGVAR}/zerotier.log"
 WEB_LOG_FILE="${TRIM_PKGVAR}/web.log"
 ZT_CLI="${TRIM_APPDEST}/zerotier/zerotier-cli"
 WEB_SERVER="${TRIM_APPDEST}/server/server.py"
+WEB_SOCKET="${TRIM_APPDEST}/app.sock"
+# run-as=package 测试版：核心控制令牌与数据都在应用自己的目录
+ZT_CTL_DIR="${TRIM_PKGVAR}/zerotier-one"
+ZT_SYSTEM_HOME="${ZT_CTL_DIR}"
 
 # 用 >> 追加，保留所有日志
 echo "=== $(date '+%Y-%m-%d %H:%M:%S') ===" >> "${LOG_FILE}"
@@ -20,11 +24,34 @@ echo "User: $(whoami)" >> "${LOG_FILE}"
 PID_FILE="${TRIM_PKGVAR}/app.pid"
 WEB_PID_FILE="${TRIM_PKGVAR}/web.pid"
 WATCHDOG_PID_FILE="${TRIM_PKGVAR}/web_watchdog.pid"
-ZT_HOME="${TRIM_PKGVAR}/zerotier-one"
+ZT_HOME="${ZT_CTL_DIR}"
 ZT_BIN="${TRIM_APPDEST}/zerotier/zerotier-one"
+
+# 能力自检：记录到日志，便于判断失败是否因为 CAP_NET_ADMIN 缺失
+log_capabilities() {
+    local cap_eff
+    cap_eff=$(grep '^CapEff:' /proc/self/status 2>/dev/null | awk '{print $2}')
+    log_msg "Runtime user=$(whoami) uid=$(id -u) CapEff=${cap_eff:-unknown}"
+    if [ -x /usr/sbin/getcap ]; then
+        log_msg "Binary cap: $(/usr/sbin/getcap -v "${ZT_BIN}" 2>&1)"
+    else
+        log_msg "Binary cap: getcap unavailable"
+    fi
+}
 
 log_msg() {
     echo "$(date '+%Y-%m-%d %H:%M:%S') - $1" >> "${LOG_FILE}"
+}
+
+# run-as=package：守护进程和 Web 同属应用用户，home 即控制目录，
+# 不需要复制令牌，也不需要 chown/install -o。只需确认令牌存在。
+refresh_zt_ctl() {
+    mkdir -p "${ZT_CTL_DIR}" 2>>"${LOG_FILE}" || return 1
+    if [ ! -r "${ZT_CTL_DIR}/authtoken.secret" ]; then
+        log_msg "WARNING: ${ZT_CTL_DIR}/authtoken.secret not readable yet"
+        return 1
+    fi
+    return 0
 }
 
 # 检查 ZeroTier 是否在运行（用 zerotier-cli）
@@ -45,14 +72,10 @@ check_zt_running() {
     return 1
 }
 
-# 检查 Web UI 是否在运行（端口 9994 优先，回退到 pid 文件）
+# 检查 Web UI 是否在运行（网关 socket + pid 文件）
 check_web_running() {
-    # 优先用端口判断（最可靠，不依赖 lsof 时也走 pid）
-    if command -v lsof >/dev/null 2>&1; then
-        lsof -ti :9994 >/dev/null 2>&1
-        if [ $? -eq 0 ]; then
-            return 0
-        fi
+    if [ -S "${WEB_SOCKET}" ]; then
+        return 0
     fi
     if [ -f "${WEB_PID_FILE}" ]; then
         local web_pid=$(head -n 1 "${WEB_PID_FILE}" | tr -d '[:space:]')
@@ -93,42 +116,45 @@ start_web() {
         fi
         rm -f "${WEB_PID_FILE}"
     fi
-    # 杀掉占用 9994 端口的残留进程
-    if command -v lsof >/dev/null 2>&1; then
-        lsof -ti :9994 | xargs -r kill -9 2>/dev/null || true
-    fi
+    # 网关 socket 由服务进程重建，先清理残留文件
+    rm -f "${WEB_SOCKET}" 2>/dev/null || true
     sleep 1
 
-    log_msg "Start Web UI server"
+    log_msg "Start Web UI server as package user (${TRIM_USERNAME})"
     log_msg "Running: python3 ${WEB_SERVER}"
-    log_msg "Writing Web UI output to: ${WEB_LOG_FILE}"
+    log_msg "Gateway socket: ${WEB_SOCKET}"
 
     cd "${TRIM_APPDEST}"
-    TRIM_APPDEST="${TRIM_APPDEST}" TRIM_PKGVAR="${TRIM_PKGVAR}" python3 "${WEB_SERVER}" >> "${WEB_LOG_FILE}" 2>&1 &
+    # run-as=package：生命周期脚本本身就是应用用户，不再 runuser
+    env TRIM_APPDEST="${TRIM_APPDEST}" TRIM_PKGVAR="${TRIM_PKGVAR}" \
+        ZEROTIER_CTL_DIR="${ZT_CTL_DIR}" \
+        python3 "${WEB_SERVER}" >> "${WEB_LOG_FILE}" 2>&1 &
     WEB_PID=$!
     log_msg "Web UI PID=${WEB_PID}"
 
     sleep 3
 
-    if kill -0 "${WEB_PID}" 2>/dev/null; then
-        log_msg "OK: Web UI is running!"
+    if kill -0 "${WEB_PID}" 2>/dev/null && [ -S "${WEB_SOCKET}" ]; then
+        log_msg "OK: Web UI is running and gateway socket is ready"
         printf "%s" "${WEB_PID}" > "${WEB_PID_FILE}"
-        log_msg "Web PID file written"
         return 0
     else
-        log_msg "WARNING: Web UI may have died, but ZeroTier is running - continuing"
+        log_msg "ERROR: Web UI failed to start or socket missing"
+        tail -n 30 "${WEB_LOG_FILE}" >> "${LOG_FILE}" 2>/dev/null || true
         rm -f "${WEB_PID_FILE}"
         return 1
     fi
 }
 
-# Web UI 自愈循环：每 30s 检查一次 9994，发现没监听就自动重拉 Web
+# Web UI 自愈循环：每 30s 检查一次网关 socket，发现失效就自动重拉 Web
 # 不触碰 VPN(zerotier-one / 9993)，即使 Web 反复崩溃也不影响组网。
 web_watchdog_loop() {
     while true; do
         sleep 30
+        # root 定时刷新控制令牌/端口，守护进程重启或 token 轮换后仍能连上
+        refresh_zt_ctl || true
         if ! check_web_running; then
-            log_msg "Web watchdog: 9994 not listening, restarting Web UI..."
+            log_msg "Web watchdog: gateway socket missing, restarting Web UI..."
             start_web
         fi
     done
@@ -160,62 +186,42 @@ stop_watchdog() {
 
 start_process() {
     log_msg "=== start_process called ==="
+    log_capabilities
 
     # 先检查并启动 ZeroTier
     if ! check_zt_running; then
-        log_msg "Starting ZeroTier..."
+        log_msg "Starting ZeroTier (run-as=package, -U mode)..."
 
-        log_msg "Step 1: Kill any existing zerotier-one processes"
-        pkill -f "zerotier-one" 2>/dev/null || true
-        killall -q zerotier-one 2>/dev/null || true
-        sleep 2
-        # 检查并杀掉占用 9993 端口的进程
-        if command -v lsof >/dev/null 2>&1; then
-            lsof -ti :9993 | xargs -r kill -9 2>/dev/null || true
-        fi
-        sleep 1
-        log_msg "Port 9993 cleared"
-
-        log_msg "Step 2: Create ZT_HOME"
+        log_msg "Step 1: Create ZT_HOME"
         mkdir -p "${ZT_HOME}" 2>&1 >> "${LOG_FILE}"
         log_msg "ZT_HOME=${ZT_HOME}"
 
-        log_msg "Step 3: Check ZT_BIN"
+        log_msg "Step 2: Check ZT_BIN"
         if [ ! -f "${ZT_BIN}" ]; then
             log_msg "ERROR: ${ZT_BIN} not found!"
-            log_msg "TRIM_APPDEST contents:"
-            ls -la "${TRIM_APPDEST}" 2>&1 >> "${LOG_FILE}"
             exit 1
         fi
-        log_msg "OK: ${ZT_BIN} found"
-
         if [ ! -x "${ZT_BIN}" ]; then
             log_msg "ERROR: ${ZT_BIN} not executable!"
             exit 1
         fi
-        log_msg "OK: ${ZT_BIN} is executable"
+        log_msg "OK: ${ZT_BIN} found and executable"
 
-        log_msg "Step 4: Clear old ZeroTier logs"
-        > "${ZT_LOG_FILE}"
-
-        log_msg "Step 5: Check /dev/net/tun"
+        log_msg "Step 3: Check /dev/net/tun"
         if [ -c /dev/net/tun ]; then
-            log_msg "OK: /dev/net/tun exists"
+            log_msg "OK: /dev/net/tun exists (mode $(stat -c '%a' /dev/net/tun 2>/dev/null))"
         else
-            log_msg "WARNING: /dev/net/tun does NOT exist - trying to create"
-            mkdir -p /dev/net 2>&1 >> "${LOG_FILE}"
-            mknod /dev/net/tun c 10 200 2>&1 >> "${LOG_FILE}"
-            chmod 666 /dev/net/tun 2>&1 >> "${LOG_FILE}"
+            log_msg "FATAL: /dev/net/tun missing; package user cannot create it"
+            exit 1
         fi
 
-        log_msg "Step 6: Start ZeroTier"
+        log_msg "Step 4: Start ZeroTier"
         cd "${ZT_HOME}"
-        log_msg "Running: ${ZT_BIN} -d"
-        log_msg "ZT_HOME: ${ZT_HOME}"
+        log_msg "Running: ${ZT_BIN} -U -d ${ZT_HOME}"
         log_msg "Writing ZeroTier output to: ${ZT_LOG_FILE}"
 
-        # 启动 ZeroTier
-        ZT_HOME="${ZT_HOME}" "${ZT_BIN}" -d >> "${ZT_LOG_FILE}" 2>&1
+        # -U 跳过 root 检查与自主降权；能力来自二进制文件 capability 或无能力
+        "${ZT_BIN}" -U -d "${ZT_HOME}" >> "${ZT_LOG_FILE}" 2>&1
 
         log_msg "Step 7: Wait for ZeroTier to start (up to 15 seconds)"
         local count=0
@@ -241,6 +247,12 @@ start_process() {
         log_msg "ZeroTier is already running"
     fi
 
+    if refresh_zt_ctl; then
+        log_msg "OK: ZeroTier control token refreshed for package user"
+    else
+        log_msg "ERROR: failed to prepare ZeroTier control token for package user"
+    fi
+
     # 启动或确认 Web UI
     if ! check_web_running; then
         start_web
@@ -251,9 +263,15 @@ start_process() {
     # 启动 Web 自愈看门狗（Web 子进程偶发静默崩溃时自动复活，不影响 VPN）
     start_watchdog
 
-    # 创建标记文件
-    touch "${PID_FILE}"
-    log_msg "PID file created"
+    # 记录 ZeroTier PID，供 stop 精确停止（不用全局 pkill）
+    local zt_pid_file="${ZT_HOME}/zerotier-one.pid"
+    if [ -f "${zt_pid_file}" ]; then
+        head -n 1 "${zt_pid_file}" | tr -d '[:space:]' > "${PID_FILE}"
+        log_msg "PID file created from ${zt_pid_file}"
+    else
+        touch "${PID_FILE}"
+        log_msg "WARNING: ${zt_pid_file} missing, created empty PID file"
+    fi
     log_msg "=== SUCCESS ==="
     return 0
 }
@@ -281,22 +299,25 @@ stop_process() {
         rm -f "${WEB_PID_FILE}"
         log_msg "Web PID file removed"
     fi
+    rm -f "${WEB_SOCKET}" 2>/dev/null || true
+    log_msg "Gateway socket removed"
 
     log_msg "Stopping ZeroTier..."
-    log_msg "Killing all zerotier-one processes"
-    pkill -f "zerotier-one" 2>/dev/null || true
-    killall -q zerotier-one 2>/dev/null || true
-
-    # 也杀掉占用 9993 端口的进程
-    if command -v lsof >/dev/null 2>&1; then
-        lsof -ti :9993 | xargs -r kill -9 2>/dev/null || true
+    if [ -f "${PID_FILE}" ]; then
+        local zt_pid
+        zt_pid="$(head -n 1 "${PID_FILE}" | tr -d '[:space:]')"
+        if [ -n "${zt_pid}" ] && kill -0 "${zt_pid}" 2>/dev/null; then
+            kill -TERM "${zt_pid}" 2>/dev/null || true
+            sleep 2
+            if kill -0 "${zt_pid}" 2>/dev/null; then
+                kill -KILL "${zt_pid}" 2>/dev/null || true
+            fi
+        fi
+    else
+        log_msg "WARNING: no app.pid; pidfile was not created in 2.0.2, skipping ZT kill"
     fi
-    # 也杀掉占用 9994 端口的进程
-    if command -v lsof >/dev/null 2>&1; then
-        lsof -ti :9994 | xargs -r kill -9 2>/dev/null || true
-    fi
 
-    sleep 2
+    sleep 1
 
     # 删除标记文件
     rm -f "${PID_FILE}"

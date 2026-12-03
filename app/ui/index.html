@@ -5,7 +5,7 @@
     <meta charset="utf-8" />
     <meta content="width=device-width, initial-scale=1.0" name="viewport" />
     <title>ZeroTier One | fnOS</title>
-    <link rel="icon" type="image/png" href="images/favicon.png">
+    <link rel="icon" type="image/png" href="/app/zerotierone/images/favicon.png">
     <link
         href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@400;500;700&family=Manrope:wght@400;500;600&display=swap"
         rel="stylesheet" />
@@ -347,7 +347,7 @@
             <div class="flex items-center gap-3">
                 <div id="logo-container"
                     class="h-9 w-9 bg-primary/10 rounded-[22.5%] flex items-center justify-center overflow-hidden">
-                    <img alt="ZeroTier Logo" class="h-full w-full object-cover" src="images/icon_256.png" />
+                    <img alt="ZeroTier Logo" class="h-full w-full object-cover" src="/app/zerotierone/images/icon_256.png" />
                 </div>
                 <div>
                     <h1 class="font-headline font-extrabold text-lg leading-none tracking-[0.05em]">ZeroTier One</h1>
@@ -416,8 +416,10 @@
         async function apiRequest(endpoint, method = 'GET', data = null) {
             const options = { method, headers: { 'Content-Type': 'application/json' } };
             if (data) options.body = JSON.stringify(data);
+            // 统一网关入口：使用相对路径，避免 /api 被解析到站点根目录
+            const url = '/app/zerotierone' + endpoint;
             try {
-                const response = await fetch(endpoint, options);
+                const response = await fetch(url, options);
                 return await response.json();
             } catch (e) { return null; }
         }
@@ -432,10 +434,14 @@
 
             if (data.running) {
                 statusText.innerText = "CONNECTED";
+                statusText.title = data.status || '';
                 statusDot.className = "w-2 h-2 rounded-full bg-primary breathing-glow";
                 logoContainer.classList.add('breathing-glow');
             } else {
-                statusText.innerText = "OFFLINE";
+                const reason = data.error || '';
+                statusText.innerText = reason === 'Unauthorized' ? 'NO AUTH' : 'ERROR';
+                statusText.title = reason;
+                console.warn('ZeroTier status error:', reason);
                 statusDot.className = "w-2 h-2 rounded-full bg-white/20";
                 logoContainer.classList.remove('breathing-glow');
             }
@@ -500,7 +506,9 @@
                 launchFireworks(); // 触发增强版烟花
                 setTimeout(loadStatus, 500);
             } else {
-                alert("Join failed");
+                const reason = result && result.error ? result.error : "unknown";
+                alert("Join failed: " + reason);
+                console.warn("ZeroTier join error:", reason);
             }
             btn.disabled = false; btn.innerText = "Connect";
         }
