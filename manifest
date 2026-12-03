@@ -8,7 +8,7 @@ maintainer            = ZeroTier
 maintainer_url        = https://github.com/zerotier/ZeroTierOne
 distributor           = 梳油头的小男孩
 distributor_url       = https://github.com/gantaogantao/ZeroTierOne-fnOS
-changelog             = 2.0.4 基于已真机验证的 2.0.2 版本；移除 2.0.3 run-as=package 试验改动，恢复 root 生命周期准备 + 应用用户运行 Web + CLI 控制令牌复制。功能基线保持 2.0.2 不变。
+changelog             = 2.0.4 按飞牛最新开发规范优化：Web 服务降权运行并仅监听本地 Socket；接入统一网关鉴权，管理操作限管理员。
 os_min_version        = 1.1.3100
 desktop_uidir         = ui
 desktop_applaunchname = zerotierone.Application
