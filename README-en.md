@@ -15,7 +15,7 @@ A native ZeroTier One client for feiniu fnOS, with a visual web management UI fo
 - **Visual Network Management**: View service status and virtual IPs, and join a network with a 16-digit Network ID.
 - **Access Control**: Status viewing requires login; joining or leaving networks is restricted to administrators.
 - **Live Feedback**: Breathing status indicators and connection animations keep you informed.
-- **P2P Direct Connection**: Built on the ZeroTier core to minimize latency across networks.
+- **Shared Core**: Uses the ZeroTier One network core for interoperability with official clients.
 
 ## 📸 Screenshots
 
