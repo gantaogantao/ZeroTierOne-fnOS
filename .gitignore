@@ -8,10 +8,15 @@ cmd/main.bak.*
 __pycache__/
 **/__pycache__/
 
-# 本地材料（含凭据/大文件/签名材料，不进公开仓库）
-开发纪要/会话原始记录*.jsonl
+# 内部开发资料（本地保留，不进公开仓库）
+AGENTS.md
+开发纪要/
 签名材料/
 上架素材/
+
+# 遗留/无用文件
+app/config/
+app/zerotier/zerotierone.tar.gz
 
 # 系统/编辑器
 .DS_Store

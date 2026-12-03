@@ -23,4 +23,6 @@ jobs:
         with:
           tag_name: ${{ github.ref_name }}
           files: asset/*.fpk
-          generate_release_notes: true
+          body_path: asset/release-notes.txt
+          generate_release_notes: false
+          fail_on_unmatched_files: true

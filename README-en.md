@@ -2,57 +2,73 @@
 
 [中文说明](README.md) | English
 
-![Version](https://img.shields.io/badge/version-1.3.8-blue)
-![License](https://img.shields.io/badge/license-MIT%20%2F%20BSL--1.1-green)
+![Version](https://img.shields.io/badge/version-2.0.4-blue)
 ![Platform](https://img.shields.io/badge/platform-fnOS%20%2F%20x86__64-orange)
-![BasedOn](https://img.shields.io/badge/based%20on-ZeroTier%20One-success)
+![License](https://img.shields.io/badge/license-MIT%20%2F%20BSL--1.1-green)
+![Gateway](https://img.shields.io/badge/gateway-unified-success)
 
-A native ZeroTier One client for feiniu fnOS, with a visual web management UI for remote LAN access.
+A native ZeroTier One client for feiniu fnOS, with a visual web management UI for secure remote LAN access.
 
-## 🛠 Features
+## ✨ Features
 
-* **Native Integration**: Compiled natively for fnOS environment, ensuring stability under high-concurrency data transfer.
-* **Visual Web Management Panel**:
-  * **Status Indicator**: CSS animated "breathing light" shows real-time service status.
-  * **Network Management**: Quickly join any ZeroTier network with 16-digit Network ID.
-  * **IP Tracking**: Real-time API polling displays VPN IP addresses across multiple network segments.
-* **High Performance Hole Punching**: P2P direct connection technology minimizes latency for cross-network access.
-
-## ⚙️ Technical Details
-
-* Default Listen Port: `9994` (TCP)
-* Storage Path: Configuration persisted at `/var/lib/zerotier-one`
-* UI Framework: Built with Tailwind CSS and HTML5 Canvas animation engine
-
-## 📝 Developer's Note
-
-This application improves the networking experience for fnOS users, bringing the hidden background binary process to life with a vibrant UI.
-
-## ⚖️ License
-
-Follows ZeroTier's open-source license and MIT license.
+- **Unified Gateway**: Reuses the fnOS login session. No extra public Web port is required.
+- **Visual Network Management**: View service status and virtual IPs, and join a network with a 16-digit Network ID.
+- **Access Control**: Status viewing requires login; joining or leaving networks is restricted to administrators.
+- **Live Feedback**: Breathing status indicators and connection animations keep you informed.
+- **P2P Direct Connection**: Built on the ZeroTier core to minimize latency across networks.
 
 ## 📸 Screenshots
 
-### Home Page
+### Home
+
+Enter a Network ID to join a ZeroTier network.
+
 ![Home](screenshots/screenshot1.png)
 
-### Connected Celebration Effect
+### Connected
+
+Get immediate feedback after joining a network.
+
 ![Connected](screenshots/screenshot2.png)
 
-### Connected Status with IP Display
-![Connected with IP](screenshots/screenshot3.png)
+### Network Status
 
-## 🔧 Installation
+View joined networks, authorization status, and virtual IP addresses.
 
-Manual install in fnOS App Market:
+![Network Status](screenshots/screenshot3.png)
 
-1. Download the latest `zerotierone.fpk` from Releases
-2. In fnOS → App Management → Manual Install, select this file
-3. Wait for installation to complete, you'll find ZeroTier One in your app list
-4. Click to open the web management UI
+## 📦 Installation
 
-## 📋 Compatibility
+1. Download the latest `zerotierone-*.fpk` package from [Releases](../../releases).
+2. In fnOS, open **App Management → Manual Install** and select the FPK file.
+3. Once installed, find **ZeroTier One** in your app list and open it.
 
-* ✅ fnOS >= v0.x (compatible with current feiNiu NAS system)
-* ✅ Supports x86_64 architecture
+## 🚀 Getting Started
+
+1. Visit [ZeroTier Central](https://my.zerotier.com/) and create a network.
+2. Install and open this app, then authorize the new node in ZeroTier Central.
+3. Enter the 16-digit Network ID in the management UI and click Connect.
+4. Wait for the node to come online, then view its virtual IP and communicate with other nodes.
+
+> New nodes must be authorized in ZeroTier Central before joining a network.
+
+## 🔒 Security & Permissions
+
+- The Web service runs as a non-root application user.
+- It listens only on a local Unix Socket and exposes no public TCP port.
+- The unified gateway handles login checks, while the app enforces administrator permissions for management actions.
+
+## 💻 Compatibility
+
+| Item | Requirement |
+| --- | --- |
+| System | fnOS ≥ 1.1.3100 |
+| Architecture | x86_64 |
+| Network | Access to ZeroTier root servers and peer nodes |
+
+## 📄 License
+
+- fnOS integration: [MIT](LICENSE)
+- ZeroTier core: [BSL-1.1](LICENSE-ZeroTier)
+
+The upstream core is developed by [ZeroTier, LLC](https://github.com/zerotier/ZeroTierOne). This project provides fnOS integration and a management UI.

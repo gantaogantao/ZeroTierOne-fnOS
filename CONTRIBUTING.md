@@ -8,7 +8,7 @@
 
 - `cmd/main`：fnOS 原生应用生命周期脚本（启动 / 停止 / 状态 / 自检看门狗）
 - `app/server`：可视化 Web 管理界面
-- 打包配置（`manifest`、`config/`、`wizard/`）与文档
+- 打包配置（`manifest`、`config/`）与统一网关 Web 界面
 
 **底层网络核心（ZeroTier One 守护进程与协议）版权归属上游 ZeroTier, LLC**，
 本项目仅做 fnOS 平台适配与界面封装，不修改网络核心本身。

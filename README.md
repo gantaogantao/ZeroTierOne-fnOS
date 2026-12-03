@@ -2,57 +2,73 @@
 
 [English README](README-en.md) | 中文说明
 
-![Version](https://img.shields.io/badge/version-1.3.8-blue)
-![License](https://img.shields.io/badge/license-MIT%20%2F%20BSL--1.1-green)
+![Version](https://img.shields.io/badge/version-2.0.4-blue)
 ![Platform](https://img.shields.io/badge/platform-fnOS%20%2F%20x86__64-orange)
-![BasedOn](https://img.shields.io/badge/based%20on-ZeroTier%20One-success)
+![License](https://img.shields.io/badge/license-MIT%20%2F%20BSL--1.1-green)
+![Gateway](https://img.shields.io/badge/gateway-unified-success)
 
 ZeroTier One 的飞牛 fnOS 原生客户端，集成可视化 Web 管理界面，让你随时远程接入家中局域网。
 
-## 🛠 功能概览
+## ✨ 功能特点
 
-* **原生服务集成**：基于 fnOS 原生环境编译，确保 ZeroTier 守护进程在高并发数据传输下的稳定性。
-* **可视化 Web 控制面板**：
-  * **状态感知**：采用 CSS 动画实现"呼吸灯"逻辑，实时反馈服务运行状态。
-  * **网络管理**：支持 16 位 Network ID 的快速加入。
-  * **IP 追踪**：实时轮询 API，展示多网段下的虚拟局域网 IP 信息。
-* **高性能穿透**：利用 P2P 直连技术，最大程度降低跨网访问延迟。
+- **统一网关访问**：复用 fnOS 登录态，无需开放独立 Web 端口。
+- **可视化网络管理**：实时查看服务状态、虚拟 IP，支持通过 16 位 Network ID 快速加入网络。
+- **安全鉴权**：状态查看需登录，加入 / 退出网络限管理员操作。
+- **灵动交互**：呼吸灯状态反馈与连接成功动效，运行状态一目了然。
+- **P2P 直连**：基于 ZeroTier 核心，尽可能降低跨网访问延迟。
 
-## ⚙️ 技术参数
+## 📸 界面预览
 
-* 默认监听端口：`9994` (TCP)
-* 存储路径：配置文件持久化于 `/var/lib/zerotier-one`
-* UI 框架：基于 Tailwind CSS 与 HTML5 Canvas 动效引擎
+### 主界面
 
-## 📝 开发者语
+输入 Network ID 即可加入 ZeroTier 网络。
 
-本应用致力于提升 fnOS 用户的组网体验，将原本隐匿在后台的二进制进程通过富有生命力的 UI 呈现出来。
+![主界面](screenshots/screenshot1.png)
 
-## ⚖️ 开源协议
+### 连接成功
 
-遵循 ZeroTier 相关开源协议与 MIT 协议。
+加入网络后即时反馈连接状态。
 
-## 📸 界面演示
-
-### 主页
-![主页](screenshots/screenshot1.png)
-
-### 连接成功庆祝效果
 ![连接成功](screenshots/screenshot2.png)
 
-### 已连接状态显示IP
-![已连接](screenshots/screenshot3.png)
+### 网络状态
 
-## 🔧 安装
+查看已加入网络、授权状态与虚拟 IP。
 
-在 fnOS 应用市场手动安装：
+![网络状态](screenshots/screenshot3.png)
 
-1. 下载最新的 `zerotierone.fpk` 发布包
-2. 在 fnOS 应用管理 → 手动安装 选择该文件
-3. 等待安装完成后即可在应用列表找到 ZeroTier One
-4. 点击打开进入 Web 管理界面
+## 📦 安装
 
-## 📋 兼容
+1. 前往 [Releases](../../releases) 下载最新的 `zerotierone-*.fpk` 安装包。
+2. 在 fnOS 中打开 **应用管理 → 手动安装**，选择下载的 FPK 文件。
+3. 安装完成后，在应用列表中找到 **ZeroTier One** 并打开。
 
-* ✅ fnOS >= v0.x （兼容当前飞牛nas系统）
-* ✅ 支持 x86_64 架构
+## 🚀 使用
+
+1. 前往 [ZeroTier Central](https://my.zerotier.com/) 注册并创建一个网络。
+2. 安装并打开本应用，在 ZeroTier Central 中授权新节点。
+3. 将 16 位 Network ID 输入管理界面并点击连接。
+4. 等待节点上线，即可查看虚拟 IP 并与其他节点通信。
+
+> 新节点需要在 ZeroTier Central 中授权后才会加入网络。
+
+## 🔒 安全与权限
+
+- Web 服务以非 root 应用用户运行。
+- 仅监听本地 Unix Socket，不暴露公网 TCP 端口。
+- 统一网关负责登录校验，应用对管理操作执行管理员权限检查。
+
+## 💻 兼容性
+
+| 项目 | 要求 |
+| --- | --- |
+| 系统 | fnOS ≥ 1.1.3100 |
+| 架构 | x86_64 |
+| 网络 | 可访问 ZeroTier 根服务器与对端节点 |
+
+## 📄 许可证
+
+- fnOS 适配层：[MIT](LICENSE)
+- ZeroTier 网络核心：[BSL-1.1](LICENSE-ZeroTier)
+
+上游核心由 [ZeroTier, LLC](https://github.com/zerotier/ZeroTierOne) 开发，本项目仅做 fnOS 平台适配与界面封装。
